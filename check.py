@@ -166,8 +166,8 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
     wins = {}
     losses = {}
     games_n_by_matchup = {}
-    best_rating = Rating(mmr=0, league="", tier=None)
-    local_rating = Rating(mmr=0, league="", tier=None)
+    best_rating = None
+    local_rating = None
 
     for page_i in range(math.ceil(total_games_to_check / 20)):
         params = {"characterId": char_id, "type": "_1V1"}
