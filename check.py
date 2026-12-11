@@ -29,14 +29,34 @@ def safe_get(endpoint: str, params=None) -> dict:
 PLAYER_NAME = "girvel"
 
 @dataclass
+class Rating:
+    mmr: int
+    league: str
+    tier: int | None
+
+    @classmethod
+    def read(cls, team: dict) -> "Rating | None":
+        mmr = team.get("rating")
+        if not mmr: return None
+        return cls(
+            mmr=mmr,
+            league=LEAGUE_MAP[team["league"]["type"]],
+            tier=team.get("tierType"),
+        )
+
+    def __str__(self):
+        result =  f"{self.mmr} {self.league}"
+        if self.tier is not None:
+            result += " " + str(self.tier)
+        return result
+
+@dataclass
 class RaceStats:
     name: str
     games_n: int
-    mmr: int | None  # TODO mmr + league is a dataclass, do a format function
-    league: str | None
-    peak_mmr: int
+    rating: Rating
+    peak: Rating
     peak_date: str
-    peak_league: str
 
 @dataclass
 class SmurfingStats:
@@ -91,37 +111,32 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
 
     teams = safe_get("/character-teams", {"characterId": char_id, "queue": "LOTV_1V1"})
 
-    max_mmr = 0
-    max_local_mmr = 0
+    peak = Rating(mmr=0, league="", tier=None)
+    local_peak = Rating(mmr=0, league="", tier=None)
     min_season_n = 1000000
-    for t in teams:
-        mmr = t.get("rating")
-        if not mmr: continue
 
-        race = list(t["members"][0]["raceGames"])[0].lower()
+    for t in teams:
         season_n = t["season"]
+        if season_n < min_season_n:
+            min_season_n = season_n
+
+        rating = Rating.read(t)
+        if rating is None: continue
+
+        team_race = list(t["members"][0]["raceGames"])[0].lower()
         if season_n in season_map:
             this_date = f"S{season_n}: {season_map[season_n]}+"
         else:
             this_date = f"S{season_n}"
-        league = LEAGUE_MAP.get(t["league"]["type"], "unknown")
-        tier = t.get("tierType")
-        if tier:
-            league = league + " " + str(tier)
 
-        if mmr > max_mmr:
-            max_mmr = mmr
-            max_mmr_race = race
-            max_mmr_date = this_date
-            max_mmr_league = league
+        if rating.mmr > peak.mmr:
+            peak = rating
+            peak_date = this_date
+            peak_race = team_race
         
-        if race == opponent_race and mmr > max_local_mmr:
-            max_local_mmr = mmr
-            max_local_mmr_date = this_date
-            max_local_mmr_league = league
-
-        if season_n < min_season_n:
-            min_season_n = season_n
+        if team_race == opponent_race and rating.mmr > local_peak.mmr:
+            local_peak = rating
+            local_peak_date = this_date
 
     total_career_games = 0
     local_career_games = 0
@@ -129,7 +144,7 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
     for t in teams:
         race = list(t["members"][0]["raceGames"])[0].lower()
         games_n = t["wins"] + t["losses"]
-        if race == max_mmr_race:
+        if race == peak_race:
             best_race_career_games += games_n
         if race == opponent_race:
             local_career_games += games_n
@@ -149,10 +164,8 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
     wins = {}
     losses = {}
     games_n_by_matchup = {}
-    local_mmr = None
-    local_league = None
-    best_mmr = None
-    best_league = None
+    best_rating = Rating(mmr=0, league="", tier=None)
+    local_rating = Rating(mmr=0, league="", tier=None)
 
     for page_i in range(math.ceil(total_games_to_check / 20)):
         params = {"characterId": char_id, "type": "_1V1"}
@@ -164,7 +177,10 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
             total_games_checked += 1
             info = match["match"]
             duration = info["duration"]
-            part = next(p for p in match["participants"] if p["participant"]["playerCharacterId"] == char_id)
+            part = next(
+                p for p in match["participants"]
+                if p["participant"]["playerCharacterId"] == char_id
+            )
 
             decision = part["participant"]["decision"]
             assert decision == "WIN" or decision == "LOSS"
@@ -177,32 +193,28 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
                     abandoned_n += 1
 
             team = part["team"]
-            if team:
-                race = list(team["members"][0]["raceGames"])[0].lower()
-                if race == max_mmr_race and best_mmr is None:
-                    best_mmr = team["rating"]
-                    best_league = LEAGUE_MAP[team["league"]["type"]]
-                    tier = t.get("tierType")
-                    if tier:
-                        best_league = best_league + " " + str(tier)
-                if race == opponent_race and local_mmr is None:
-                    local_mmr = team["rating"]
-                    local_league = LEAGUE_MAP[team["league"]["type"]]
-                    if tier:
-                        local_league = local_league + " " + str(tier)
+            if not team: continue
 
-            other_part = next((p for p in match["participants"] if p["participant"]["playerCharacterId"] != char_id), None)
-            if other_part:
-                other_team = other_part["team"]
-                if team and other_team:
-                    other_race = list(other_team["members"][0]["raceGames"])[0].lower()
-                    this_matchup = race[0] + "v" + other_race[0]
+            race = list(team["members"][0]["raceGames"])[0].lower()
+            if race == peak_race and best_rating is None:
+                best_rating = Rating.read(team)
+            if race == opponent_race and local_rating is None:
+                local_rating = Rating.read(team)
 
-                    games_n_by_matchup[this_matchup] = games_n_by_matchup.get(this_matchup, 0) + 1
-                    if is_win:
-                        wins[this_matchup] = wins.get(this_matchup, 0) + 1
-                    else:
-                        losses[this_matchup] = losses.get(this_matchup, 0) + 1
+            if ((other_part := next((
+                    p for p in match["participants"]
+                    if p["participant"]["playerCharacterId"] != char_id
+                ), None)) and
+                (other_team := other_part["team"])
+            ):
+                other_race = list(other_team["members"][0]["raceGames"])[0].lower()
+                this_matchup = race[0] + "v" + other_race[0]
+
+                games_n_by_matchup[this_matchup] = games_n_by_matchup.get(this_matchup, 0) + 1
+                if is_win:
+                    wins[this_matchup] = wins.get(this_matchup, 0) + 1
+                else:
+                    losses[this_matchup] = losses.get(this_matchup, 0) + 1
 
         cursor = matches["navigation"]["after"]
 
@@ -220,20 +232,16 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
         this_race=RaceStats(
             name=opponent_race,
             games_n=local_career_games,
-            mmr=best_mmr,
-            league=best_league,
-            peak_mmr=max_local_mmr,
-            peak_date=max_local_mmr_date,
-            peak_league=max_local_mmr_league,
+            rating=local_rating,
+            peak=local_peak,
+            peak_date=local_peak_date,
         ),
         best_race=RaceStats(
-            name=max_mmr_race,
+            name=peak_race,
             games_n=best_race_career_games,
-            mmr=local_mmr,
-            league=local_league,
-            peak_mmr=max_mmr,
-            peak_date=max_mmr_date,
-            peak_league=max_mmr_league,
+            rating=local_rating,
+            peak=peak,
+            peak_date=peak_date,
         ),
         experience=experience,
         abandoned_n=abandoned_n,
@@ -307,13 +315,13 @@ if __name__ == "__main__":
         r = stats.this_race
         print(termcolor.colored(f"{r.name} offrace", "green"))
         print(f"{r.name} games:{align}          {r.games_n}")
-        print(f"{r.name} rating:{align}         {r.mmr} {r.league}")
-        print(f"{r.name} peak:{align}           {r.peak_mmr} {r.peak_league}, {r.peak_date}")
+        print(f"{r.name} rating:{align}         {r.rating}")
+        print(f"{r.name} peak:{align}           {r.peak}, {r.peak_date}")
         print(f"{br.name} main")
     align = (7 - len(stats.best_race.name)) * " "
     print(f"{br.name} games:{align}          {br.games_n}")
-    print(f"{br.name} rating:{align}         {br.mmr} {br.league}")
-    print(f"{br.name} peak:{align}           {br.peak_mmr} {br.peak_league}, {br.peak_date}")
+    print(f"{br.name} rating:{align}         {br.rating}")
+    print(f"{br.name} peak:{align}           {br.peak}, {br.peak_date}")
 
     abandoned_n = stats.abandoned_n
     if abandoned_n > 2:
