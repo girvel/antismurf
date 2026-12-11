@@ -320,12 +320,24 @@ if __name__ == "__main__":
         r_name = r.name.capitalize()
         print(termcolor.colored(f"{r_name} offrace", "green"))
         print(f"{r_name} games:{align}          {r.games_n}")
-        print(f"{r_name} rating:{align}         {r.rating}")
+
+        if (mmr_drop := r.rating.mmr - r.peak.mmr) <= -500:
+            mmr_drop = termcolor.colored(str(mmr_drop), "red")
+            print(f"{r_name} rating:{align}         {r.rating} ({mmr_drop})")
+        else:
+            print(f"{r_name} rating:{align}         {r.rating}")
+
         print(f"{r_name} peak:{align}           {r.peak}, {r.peak_date}")
         print(f"{br_name} main")
     align = (7 - len(stats.best_race.name)) * " "
     print(f"{br_name} games:{align}          {br.games_n}")
-    print(f"{br_name} rating:{align}         {br.rating}")
+
+    if (mmr_drop := br.rating.mmr - br.peak.mmr) <= -500:
+        mmr_drop = termcolor.colored(str(mmr_drop), "red")
+        print(f"{br_name} rating:{align}         {br.rating} ({mmr_drop})")
+    else:
+        print(f"{br_name} rating:{align}         {br.rating}")
+
     print(f"{br_name} peak:{align}           {br.peak}, {br.peak_date}")
     if br.games_n / stats.games_n > .98:
         print(f"{br_name}:{align}                {termcolor.colored("Only race", "yellow")}")
