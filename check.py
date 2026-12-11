@@ -1,6 +1,7 @@
 import os
 import glob
 import sc2reader
+from sc2reader.engine.plugins import APMTracker
 import time
 import requests
 from pprint import pp
@@ -76,6 +77,8 @@ class SmurfingStats:
     games_n_by_matchup: dict[str, int]
     avg_win_duration: float
     avg_loss_duration: float
+    apm: int
+    duration: int
 
 LEAGUE_MAP = {
     0: "Bronze",
@@ -88,7 +91,7 @@ LEAGUE_MAP = {
 }
 
 def fetch_stats(replay_path: str) -> SmurfingStats:
-    replay = sc2reader.load_replay(replay_path, load_level=2)
+    replay = sc2reader.load_replay(replay_path, load_level=4)
     player = next(p for p in replay.players if p.name == PLAYER_NAME)
     opponent = next(p for p in replay.players if p.name != PLAYER_NAME)
 
@@ -267,6 +270,8 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
         games_n_by_matchup=games_n_by_matchup,
         avg_win_duration=total_wins_secs / total_wins_n,
         avg_loss_duration=total_losses_secs / total_losses_n,
+        apm=int(opponent.avg_apm),
+        duration=replay.real_length.seconds,
     )
 
 def format_matchup(matchup_str: str) -> str:
@@ -277,6 +282,7 @@ def format_duration(total_secs: float) -> str:
     return f"{m}:{s}"
 
 def main():
+    sc2reader.engine.register_plugin(APMTracker())
     sc2_accounts_path = os.path.expanduser(r"~\OneDrive\Документы\StarCraft II\Accounts")
     search_pattern = os.path.join(sc2_accounts_path, "**", "*.SC2Replay")
     replay_files = glob.glob(search_pattern, recursive=True)
@@ -324,6 +330,29 @@ def main():
     
     print(f"Matchup:                {format_matchup(stats.matchup)}")
     print(f"Opponent:               {stats.name} ({stats.this_race.name})")
+
+    BASELINE_APMS = {
+        "Bronze":      {"protoss": 55,  "terran": 60,  "zerg": 75},
+        "Silver":      {"protoss": 75,  "terran": 80,  "zerg": 105},
+        "Gold":        {"protoss": 100, "terran": 105, "zerg": 140},
+        "Platinum":    {"protoss": 130, "terran": 135, "zerg": 180},
+        "Diamond":     {"protoss": 165, "terran": 170, "zerg": 220},
+        "Master":      {"protoss": 210, "terran": 220, "zerg": 280},
+        "Grandmaster": {"protoss": 280, "terran": 300, "zerg": 380}
+    }
+
+    apm = stats.apm
+    if stats.duration > 60 and (apm_for_league := BASELINE_APMS.get(stats.this_race.rating.league)):
+        if stats.this_race.name == "random":
+            baseline_apm = sum(apm_for_league.values()) / 3
+        else:
+            baseline_apm = apm_for_league[stats.this_race.name]
+
+        if apm > baseline_apm * 1.5:
+            apm = termcolor.colored(apm, "red")
+        elif apm < baseline_apm / 1.5:
+            apm = termcolor.colored(apm, "light_blue")
+    print(f"APM:                    {apm}")
 
     games_n = stats.games_n
     if games_n < 250 or games_n > 10000:
