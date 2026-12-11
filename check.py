@@ -58,8 +58,8 @@ class Rating:
 class RaceStats:
     name: str
     games_n: int
-    rating: Rating
-    peak: Rating
+    rating: Rating | None
+    peak: Rating | None
     peak_date: str
 
 @dataclass
@@ -342,7 +342,10 @@ def main():
     }
 
     apm = stats.apm
-    if stats.duration > 60 and (apm_for_league := BASELINE_APMS.get(stats.this_race.rating.league)):
+    if (stats.duration > 60
+        and (rating := stats.this_race.rating)
+        and (apm_for_league := BASELINE_APMS.get(rating.league))
+    ):
         if stats.this_race.name == "random":
             baseline_apm = sum(apm_for_league.values()) / 3
         else:
@@ -367,7 +370,9 @@ def main():
         r_name = r.name.capitalize()
         print(f"{r_name} games:{align}          {r.games_n}")
 
-        if (mmr_drop := r.rating.mmr - r.peak.mmr) <= -500:
+        if not r.rating:
+            print(f"{r_name} rating:{align}         unrated")
+        elif (mmr_drop := r.rating.mmr - r.peak.mmr) <= -500:
             mmr_drop = termcolor.colored(str(mmr_drop), "red")
             print(f"{r_name} rating:{align}         {r.rating} ({mmr_drop})")
         else:
@@ -388,7 +393,7 @@ def main():
         print(f"{br_name}:{align}                {termcolor.colored("Only race", "yellow")}")
 
     abandoned_n = stats.abandoned_n
-    if abandoned_n > 2:
+    if abandoned_n > stats.got_abandoned_n:
         abandoned_n = termcolor.colored(abandoned_n, "red")
 
     print(f"Abandoned:              {abandoned_n}/{stats.games_checked_n}")
@@ -405,7 +410,7 @@ def main():
     if opponent_matchup in stats.winrates:
         display_matchup(opponent_matchup)
     else:
-        print(f"{format_matchup(m)} missing")
+        print(f"{format_matchup(opponent_matchup)} missing")
 
     for this_matchup in stats.winrates:
         if this_matchup == opponent_matchup: continue
