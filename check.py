@@ -68,6 +68,7 @@ class SmurfingStats:
     name: str
     games_n: int
     games_checked_n: int
+    games_vs_player_n: int
     best_race: RaceStats
     this_race: RaceStats
     experience: str | None
@@ -106,11 +107,21 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
             char_info["region"].lower() == str(opponent.region).lower()
         ):
             char_id = char_info["id"]
-            char_data = item
             break
     else:
         print("Opponent not found")
         exit(1)
+
+    search_data = safe_get("/characters", {"query": player.name})
+    player_char_id = None
+    for item in search_data:
+        char_info = item["members"]["character"]
+        if (char_info["battlenetId"] == player.toon_id and
+            char_info["realm"] == player.subregion and
+            char_info["region"].lower() == str(player.region).lower()
+        ):
+            player_char_id = char_info["id"]
+            break
 
     seasons_data = safe_get("/seasons")
     season_map = {}
@@ -180,6 +191,8 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
     total_losses_secs = 0
     total_losses_n = 0
 
+    games_vs_player_n = 0
+
     for page_i in range(math.ceil(total_games_to_check / 20)):
         params = {"characterId": char_id, "type": "_1V1"}
         if cursor:
@@ -194,6 +207,13 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
                 p for p in match["participants"]
                 if p["participant"]["playerCharacterId"] == char_id
             )
+            other_part = next((
+                p for p in match["participants"]
+                if p["participant"]["playerCharacterId"] != char_id
+            ), None)
+
+            if other_part and other_part["participant"]["playerCharacterId"] == player_char_id:
+                games_vs_player_n += 1
 
             decision = part["participant"]["decision"]
             assert decision == "WIN" or decision == "LOSS"
@@ -221,12 +241,7 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
             if race == opponent_race and local_rating is None:
                 local_rating = Rating.read(team)
 
-            if ((other_part := next((
-                    p for p in match["participants"]
-                    if p["participant"]["playerCharacterId"] != char_id
-                ), None)) and
-                (other_team := other_part["team"])
-            ):
+            if other_part and (other_team := other_part["team"]):
                 other_race = list(other_team["members"][0]["raceGames"])[0].lower()
                 this_matchup = race[0] + "v" + other_race[0]
 
@@ -249,6 +264,7 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
         name=opponent.name,
         games_n=total_games_n,
         games_checked_n=total_games_checked_n,
+        games_vs_player_n=games_vs_player_n,
         this_race=RaceStats(
             name=opponent_race,
             games_n=local_career_games,
@@ -278,8 +294,7 @@ def format_matchup(matchup_str: str) -> str:
     return matchup_str[0].upper() + matchup_str[1].lower() + matchup_str[2].upper()
 
 def format_duration(total_secs: float) -> str:
-    m, s = divmod(int(total_secs), 60)
-    return f"{m}:{s}"
+    return f"{int(total_secs) // 60}m"
 
 def main():
     sc2reader.engine.register_plugin(APMTracker())
@@ -410,7 +425,7 @@ def main():
     if opponent_matchup in stats.winrates:
         display_matchup(opponent_matchup)
     else:
-        print(f"{format_matchup(opponent_matchup)} missing")
+        print(f"{format_matchup(opponent_matchup)} winrate:            missing")
 
     for this_matchup in stats.winrates:
         if this_matchup == opponent_matchup: continue
@@ -421,6 +436,9 @@ def main():
         format_duration(stats.avg_loss_duration),
         stats.avg_win_duration > stats.avg_loss_duration and "macro" or "cheese",
     ))
+
+    if stats.games_vs_player_n > 1:
+        print(f"Games vs player:        {termcolor.colored(stats.games_vs_player_n, "yellow")}")
 
 if __name__ == "__main__":
     try:
