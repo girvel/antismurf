@@ -31,6 +31,7 @@ PLAYER_NAME = "girvel"
 @dataclass
 class RaceStats:
     name: str
+    games_n: int
     peak_mmr: int
     peak_date: str
     peak_league: str
@@ -81,8 +82,6 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
         print("Opponent not found")
         exit(1)
 
-    opponent_games_n = char_data.get('totalGamesPlayed', 'Unknown')
-
     seasons_data = safe_get("/seasons")
     season_map = {}
     for season in seasons_data:
@@ -121,6 +120,18 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
 
         if season_n < min_season_n:
             min_season_n = season_n
+
+    total_career_games = 0
+    local_career_games = 0
+    best_race_career_games = 0
+    for t in teams:
+        race = list(t["members"][0]["raceGames"])[0].lower()
+        games_n = t["wins"] + t["losses"]
+        if race == max_mmr_race:
+            best_race_career_games += games_n
+        if race == opponent_race:
+            local_career_games += games_n
+        total_career_games += games_n
 
     if min_season_n in season_map:
         diff = relativedelta(date.today(), date.fromisoformat(season_map[min_season_n]))
@@ -185,16 +196,18 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
     return SmurfingStats(
         matchup=matchup,
         name=opponent.name,
-        games_n=opponent_games_n,
+        games_n=total_career_games,
         games_checked_n=total_games_checked,
         this_race=RaceStats(
             name=opponent_race,
+            games_n=local_career_games,
             peak_mmr=max_local_mmr,
             peak_date=max_local_mmr_date,
             peak_league=max_local_mmr_league,
         ),
         best_race=RaceStats(
             name=max_mmr_race,
+            games_n=best_race_career_games,
             peak_mmr=max_mmr,
             peak_date=max_mmr_date,
             peak_league=max_mmr_league,
@@ -250,10 +263,16 @@ if __name__ == "__main__":
         print(f"Experience:             {stats.experience}")
 
     br = stats.best_race
-    print(f"Max MMR:                {br.peak_mmr} {br.peak_league} ({br.name}, {br.peak_date})")
-    race_align = (7 - len(stats.this_race.name)) * " "
-    r = stats.this_race
-    print(f"Max {r.name} MMR:{race_align}        {br.peak_mmr} {br.peak_league} ({br.peak_date})")
+    if stats.best_race.name != stats.this_race.name:
+        align = (7 - len(stats.this_race.name)) * " "
+        r = stats.this_race
+        print(termcolor.colored(f"{r.name} offrace", "green"))
+        print(f"{r.name} games:{align}          {r.games_n}")
+        print(f"{r.name} peak:{align}           {r.peak_mmr} {r.peak_league}, {r.peak_date}")
+        print(f"{br.name} main")
+    align = (7 - len(stats.best_race.name)) * " "
+    print(f"{br.name} games:{align}          {br.games_n}")
+    print(f"{br.name} peak:{align}           {br.peak_mmr} {br.peak_league}, {br.peak_date}")
 
     abandoned_n = stats.abandoned_n
     if abandoned_n > 2:
