@@ -30,9 +30,9 @@ PLAYER_NAME = "girvel"
 
 @dataclass
 class Rating:
-    mmr: int
-    league: str
-    tier: int | None
+    mmr: int = 0
+    league: str = ""
+    tier: int | None = None
 
     @classmethod
     def read(cls, team: dict) -> "Rating | None":
@@ -45,6 +45,8 @@ class Rating:
         )
 
     def __str__(self):
+        if self.mmr == 0:
+            return f"<unrated>"
         result =  f"{self.mmr} {self.league}"
         if self.tier is not None:
             result += " " + str(self.tier)
@@ -138,7 +140,7 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
             local_peak = rating
             local_peak_date = this_date
 
-    total_career_games = 0
+    total_games_n = 0
     local_career_games = 0
     best_race_career_games = 0
     for t in teams:
@@ -148,7 +150,7 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
             best_race_career_games += games_n
         if race == opponent_race:
             local_career_games += games_n
-        total_career_games += games_n
+        total_games_n += games_n
 
     if min_season_n in season_map:
         diff = relativedelta(date.today(), date.fromisoformat(season_map[min_season_n]))
@@ -160,7 +162,7 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
     abandoned_n = 0
     got_abandoned_n = 0
     total_games_to_check = 100
-    total_games_checked = 0
+    total_games_checked_n = 0
     wins = {}
     losses = {}
     games_n_by_matchup = {}
@@ -174,7 +176,7 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
 
         matches = safe_get("/character-matches", params)
         for match in matches["result"]:
-            total_games_checked += 1
+            total_games_checked_n += 1
             info = match["match"]
             duration = info["duration"]
             part = next(
@@ -227,8 +229,8 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
     return SmurfingStats(
         matchup=matchup,
         name=opponent.name,
-        games_n=total_career_games,
-        games_checked_n=total_games_checked,
+        games_n=total_games_n,
+        games_checked_n=total_games_checked_n,
         this_race=RaceStats(
             name=opponent_race,
             games_n=local_career_games,
