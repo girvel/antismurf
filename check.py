@@ -74,6 +74,8 @@ class SmurfingStats:
     got_abandoned_n: int
     winrates: dict[str, float]
     games_n_by_matchup: dict[str, int]
+    avg_win_duration: float
+    avg_loss_duration: float
 
 LEAGUE_MAP = {
     0: "Bronze",
@@ -170,6 +172,11 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
     best_rating = None
     local_rating = None
 
+    total_wins_secs = 0
+    total_wins_n = 0
+    total_losses_secs = 0
+    total_losses_n = 0
+
     for page_i in range(math.ceil(total_games_to_check / 20)):
         params = {"characterId": char_id, "type": "_1V1"}
         if cursor:
@@ -194,6 +201,13 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
                     got_abandoned_n += 1
                 else:
                     abandoned_n += 1
+            else:
+                if is_win:
+                    total_wins_secs += duration
+                    total_wins_n += 1
+                else:
+                    total_losses_secs += duration
+                    total_losses_n += 1
 
             team = part["team"]
             if not team: continue
@@ -251,12 +265,18 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
         got_abandoned_n=got_abandoned_n,
         winrates=winrates,
         games_n_by_matchup=games_n_by_matchup,
+        avg_win_duration=total_wins_secs / total_wins_n,
+        avg_loss_duration=total_losses_secs / total_losses_n,
     )
 
 def format_matchup(matchup_str: str) -> str:
     return matchup_str[0].upper() + matchup_str[1].lower() + matchup_str[2].upper()
 
-if __name__ == "__main__":
+def format_duration(total_secs: float) -> str:
+    m, s = divmod(int(total_secs), 60)
+    return f"{m}:{s}"
+
+def main():
     sc2_accounts_path = os.path.expanduser(r"~\OneDrive\Документы\StarCraft II\Accounts")
     search_pattern = os.path.join(sc2_accounts_path, "**", "*.SC2Replay")
     replay_files = glob.glob(search_pattern, recursive=True)
@@ -335,6 +355,7 @@ if __name__ == "__main__":
 
     display_race(stats.best_race)
     if stats.best_race.games_n / stats.games_n > .98:
+        align = (7 - len(br_name)) * " "
         print(f"{br_name}:{align}                {termcolor.colored("Only race", "yellow")}")
 
     abandoned_n = stats.abandoned_n
@@ -360,4 +381,16 @@ if __name__ == "__main__":
     for this_matchup in stats.winrates:
         if this_matchup == opponent_matchup: continue
         display_matchup(this_matchup)
-        
+
+    print("Win vs loss duration:   {0} vs {1} ({2}-oriented)".format(
+        format_duration(stats.avg_win_duration),
+        format_duration(stats.avg_loss_duration),
+        stats.avg_win_duration > stats.avg_loss_duration and "macro" or "cheese",
+    ))
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\nCancelled.")
+
