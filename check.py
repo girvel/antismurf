@@ -235,14 +235,30 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "select":
         last_replays = replay_files[-20:][::-1]
         for i, path in enumerate(last_replays):
-            replay = sc2reader.load_replay(path, load_level=2)
-            name_1 = replay.players[0].name
-            if name_1 != PLAYER_NAME:
-                name_1 = termcolor.colored(name_1, "red")
-            name_2 = replay.players[1].name
-            if name_2 != PLAYER_NAME:
-                name_2 = termcolor.colored(name_2, "red")
-            print(f"{i+1:>2}. {replay.map_name} {name_1} vs {name_2}")
+            replay = sc2reader.load_replay(path, load_level=4)
+            opponent = next(p.name for p in replay.players if PLAYER_NAME not in p.name)
+            if replay.winner:
+                winners = [p.name for p in replay.winner.players]
+                if PLAYER_NAME in winners:
+                    status = termcolor.colored("win", "green")
+                elif opponent in winners:
+                    status = termcolor.colored("loss", "red")
+                else:
+                    status = "tie"
+            elif replay.real_length.seconds < 60:
+                for event in replay.events:
+                    if event.name == "PlayerLeaveEvent":
+                        if PLAYER_NAME in str(event.player):
+                            status = termcolor.colored("loss - abandoned", "red")
+                        else:
+                            status = termcolor.colored("win - abandoned", "green")
+                        break
+                else:
+                    status = "???"
+            else:
+                status = "???"
+
+            print(f"{i+1:>2}. {replay.map_name}, {status} vs {termcolor.colored(opponent, "yellow")}")
 
         replay_n = int(input("Replay #"))
         replay_path = last_replays[replay_n - 1]
