@@ -16,8 +16,9 @@ API_URL = "https://sc2pulse.nephest.com/sc2/api"
 def safe_get(endpoint: str, params=None) -> dict:
     try:
         res = requests.get(f"{API_URL}{endpoint}", params=params)
-    except ConnectionError as ex:
+    except requests.exceptions.ConnectionError as ex:
         print("Connection reset")
+        print("You may be hitting SC2Pulse rate limiting")
         exit(1)
 
     if res.status_code != 200:
@@ -312,13 +313,9 @@ if __name__ == "__main__":
     if stats.experience:
         print(f"Experience:             {stats.experience}")
 
-    br = stats.best_race
-    br_name = br.name.capitalize()
-    if stats.best_race.name != stats.this_race.name:
-        align = (7 - len(stats.this_race.name)) * " "
-        r = stats.this_race
+    def display_race(r: RaceStats):
+        align = (7 - len(r.name)) * " "
         r_name = r.name.capitalize()
-        print(termcolor.colored(f"{r_name} offrace", "green"))
         print(f"{r_name} games:{align}          {r.games_n}")
 
         if (mmr_drop := r.rating.mmr - r.peak.mmr) <= -500:
@@ -328,18 +325,16 @@ if __name__ == "__main__":
             print(f"{r_name} rating:{align}         {r.rating}")
 
         print(f"{r_name} peak:{align}           {r.peak}, {r.peak_date}")
+
+    r_name = stats.this_race.name.capitalize()
+    br_name = stats.best_race.name.capitalize()
+    if stats.best_race.name != stats.this_race.name:
+        print(termcolor.colored(f"{r_name} offrace", "yellow"))
+        display_race(stats.this_race)
         print(f"{br_name} main")
-    align = (7 - len(stats.best_race.name)) * " "
-    print(f"{br_name} games:{align}          {br.games_n}")
 
-    if (mmr_drop := br.rating.mmr - br.peak.mmr) <= -500:
-        mmr_drop = termcolor.colored(str(mmr_drop), "red")
-        print(f"{br_name} rating:{align}         {br.rating} ({mmr_drop})")
-    else:
-        print(f"{br_name} rating:{align}         {br.rating}")
-
-    print(f"{br_name} peak:{align}           {br.peak}, {br.peak_date}")
-    if br.games_n / stats.games_n > .98:
+    display_race(stats.best_race)
+    if stats.best_race.games_n / stats.games_n > .98:
         print(f"{br_name}:{align}                {termcolor.colored("Only race", "yellow")}")
 
     abandoned_n = stats.abandoned_n
