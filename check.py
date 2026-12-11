@@ -295,6 +295,7 @@ if __name__ == "__main__":
 
         replay_n = int(input("Replay #"))
         replay_path = last_replays[replay_n - 1]
+        print()
     else:
         replay_path = replay_files[-1]
 
@@ -324,6 +325,8 @@ if __name__ == "__main__":
     print(f"{br.name} games:{align}          {br.games_n}")
     print(f"{br.name} rating:{align}         {br.rating}")
     print(f"{br.name} peak:{align}           {br.peak}, {br.peak_date}")
+    if br.games_n / stats.games_n > .98:
+        print(f"{br.name}:{align}                {termcolor.colored("Only race", "yellow")}")
 
     abandoned_n = stats.abandoned_n
     if abandoned_n > 2:
