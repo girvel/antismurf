@@ -313,20 +313,22 @@ if __name__ == "__main__":
         print(f"Experience:             {stats.experience}")
 
     br = stats.best_race
+    br_name = br.name.capitalize()
     if stats.best_race.name != stats.this_race.name:
         align = (7 - len(stats.this_race.name)) * " "
         r = stats.this_race
-        print(termcolor.colored(f"{r.name} offrace", "green"))
-        print(f"{r.name} games:{align}          {r.games_n}")
-        print(f"{r.name} rating:{align}         {r.rating}")
-        print(f"{r.name} peak:{align}           {r.peak}, {r.peak_date}")
-        print(f"{br.name} main")
+        r_name = r.name.capitalize()
+        print(termcolor.colored(f"{r_name} offrace", "green"))
+        print(f"{r_name} games:{align}          {r.games_n}")
+        print(f"{r_name} rating:{align}         {r.rating}")
+        print(f"{r_name} peak:{align}           {r.peak}, {r.peak_date}")
+        print(f"{br_name} main")
     align = (7 - len(stats.best_race.name)) * " "
-    print(f"{br.name} games:{align}          {br.games_n}")
-    print(f"{br.name} rating:{align}         {br.rating}")
-    print(f"{br.name} peak:{align}           {br.peak}, {br.peak_date}")
+    print(f"{br_name} games:{align}          {br.games_n}")
+    print(f"{br_name} rating:{align}         {br.rating}")
+    print(f"{br_name} peak:{align}           {br.peak}, {br.peak_date}")
     if br.games_n / stats.games_n > .98:
-        print(f"{br.name}:{align}                {termcolor.colored("Only race", "yellow")}")
+        print(f"{br_name}:{align}                {termcolor.colored("Only race", "yellow")}")
 
     abandoned_n = stats.abandoned_n
     if abandoned_n > 2:
