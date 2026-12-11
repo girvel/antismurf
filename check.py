@@ -9,14 +9,15 @@ import sys
 import termcolor
 from datetime import date
 from dateutil.relativedelta import relativedelta
+from dataclasses import dataclass
 
 API_URL = "https://sc2pulse.nephest.com/sc2/api"
 
-def safe_get(endpoint, params=None):
+def safe_get(endpoint: str, params=None) -> dict:
     try:
         res = requests.get(f"{API_URL}{endpoint}", params=params)
     except ConnectionError as ex:
-        print(ex)
+        print("Connection reset")
         exit(1)
 
     if res.status_code != 200:
@@ -25,51 +26,46 @@ def safe_get(endpoint, params=None):
         exit(1)
     return res.json()
 
-def format_matchup(matchup_str):
-    return matchup_str[0].upper() + matchup_str[1].lower() + matchup_str[2].upper()
+PLAYER_NAME = "girvel"
 
-if __name__ == "__main__":
-    sc2_accounts_path = os.path.expanduser(r"C:\Users\widau\OneDrive\Документы\StarCraft II\Accounts")
+@dataclass
+class RaceStats:
+    name: str
+    peak_mmr: int
+    peak_date: str
+    peak_league: str
 
-    search_pattern = os.path.join(sc2_accounts_path, "**", "*.SC2Replay")
-    replay_files = glob.glob(search_pattern, recursive=True)
-    replay_files.sort(key=os.path.getmtime)
-    
-    if not replay_files:
-        print("No replay files found")
-        exit(1)
-        
-    if len(sys.argv) > 1 and sys.argv[1] == "select":
-        last_replays = replay_files[-20:][::-1]
-        for i, path in enumerate(last_replays):
-            replay = sc2reader.load_replay(path, load_level=2)
-            name_1 = replay.players[0].name
-            if name_1 != "girvel":
-                name_1 = termcolor.colored(name_1, "red")
-            name_2 = replay.players[1].name
-            if name_2 != "girvel":
-                name_2 = termcolor.colored(name_2, "red")
-            print(f"{i:>2}. {replay.map_name} {name_1} vs {name_2}")
+@dataclass
+class SmurfingStats:
+    matchup: str
+    name: str
+    games_n: int
+    games_checked_n: int
+    best_race: RaceStats
+    this_race: RaceStats
+    experience: str
+    abandoned_n: int
+    got_abandoned_n: int
+    winrates: dict[str, float]
+    games_n_by_matchup: dict[str, int]
 
-        replay_n = int(input("Replay #"))
-        replay_path = last_replays[replay_n]
-    else:
-        replay_path = replay_files[-1]
-    
+LEAGUE_MAP = {
+    0: "Bronze",
+    1: "Silver",
+    2: "Gold",
+    3: "Platinum",
+    4: "Diamond",
+    5: "Master",
+    6: "Grandmaster"
+}
+
+def fetch_stats(replay_path: str) -> SmurfingStats:
     replay = sc2reader.load_replay(replay_path, load_level=2)
-    player = next(p for p in replay.players if p.name == "girvel")
-    opponent = next(p for p in replay.players if p.name != "girvel")
-    matchup = player.pick_race[0].lower() + "v" + opponent.pick_race[0].lower()
-    print(f"Matchup:                {format_matchup(matchup)}")
-    region_ids = {"us": 1, "eu": 2, "kr": 3, "tw": 3, "cn": 5}
-    region_id = region_ids[str(opponent.region).lower()]
-    print(f"Opponent:               {opponent.name} ({opponent.pick_race})")
+    player = next(p for p in replay.players if p.name == PLAYER_NAME)
+    opponent = next(p for p in replay.players if p.name != PLAYER_NAME)
 
-    race_ids = {"Terran": 1, "Protoss": 2, "Zerg": 3, "Random": 4}
-    race_id = race_ids[opponent.pick_race]
-    this_race = opponent.pick_race.lower()
-    this_race_align = (7 - len(this_race)) * " "
-    legacy_uid = f"201-0-{region_id}-{opponent.subregion}.{opponent.toon_id}.{race_id}"
+    matchup = player.pick_race[0].lower() + "v" + opponent.pick_race[0].lower()
+    opponent_race = opponent.pick_race.lower()
 
     search_data = safe_get("/characters", {"query": opponent.name})
     for item in search_data:
@@ -85,10 +81,7 @@ if __name__ == "__main__":
         print("Opponent not found")
         exit(1)
 
-    total_games_n = char_data.get('totalGamesPlayed', 'Unknown')
-    if total_games_n < 250 or total_games_n > 10000:
-        total_games_n = termcolor.colored(total_games_n, "red")
-    print(f"Total Career 1v1 Games: {total_games_n}")
+    opponent_games_n = char_data.get('totalGamesPlayed', 'Unknown')
 
     seasons_data = safe_get("/seasons")
     season_map = {}
@@ -96,16 +89,6 @@ if __name__ == "__main__":
         season_map[season["id"]] = season["start"][:10]
 
     teams = safe_get("/character-teams", {"characterId": char_id, "queue": "LOTV_1V1"})
-
-    LEAGUE_MAP = {
-        0: "Bronze",
-        1: "Silver",
-        2: "Gold",
-        3: "Platinum",
-        4: "Diamond",
-        5: "Master",
-        6: "Grandmaster"
-    }
 
     max_mmr = 0
     max_local_mmr = 0
@@ -131,7 +114,7 @@ if __name__ == "__main__":
             max_mmr_date = this_date
             max_mmr_league = league
         
-        if race == this_race and mmr > max_local_mmr:
+        if race == opponent_race and mmr > max_local_mmr:
             max_local_mmr = mmr
             max_local_mmr_date = this_date
             max_local_mmr_league = league
@@ -142,18 +125,17 @@ if __name__ == "__main__":
     if min_season_n in season_map:
         diff = relativedelta(date.today(), date.fromisoformat(season_map[min_season_n]))
         experience = f"{diff.years}y {diff.months}m"
-        print(f"Experience:             {experience}")
-
-    print(f"Max MMR:                {max_mmr} {max_mmr_league} ({max_mmr_race.lower()}, {max_mmr_date})")
-    print(f"Max {this_race} MMR:{this_race_align}        {max_local_mmr} {max_local_mmr_league} ({max_local_mmr_date})")
+    else:
+        experience=None
 
     cursor = None
-    smurfed_n = 0
-    got_smurfed_n = 0
+    abandoned_n = 0
+    got_abandoned_n = 0
     total_games_to_check = 100
     total_games_checked = 0
     wins = {}
     losses = {}
+    games_n_by_matchup = {}
 
     for page_i in range(math.ceil(total_games_to_check / 20)):
         params = {"characterId": char_id, "type": "_1V1"}
@@ -162,8 +144,6 @@ if __name__ == "__main__":
 
         matches = safe_get("/character-matches", params)
         for match in matches["result"]:
-            if total_games_checked == 0:
-                pprint.pp(match)
             total_games_checked += 1
             info = match["match"]
             duration = info["duration"]
@@ -175,9 +155,9 @@ if __name__ == "__main__":
 
             if not duration or duration < 60:
                 if is_win:
-                    got_smurfed_n += 1
+                    got_abandoned_n += 1
                 else:
-                    smurfed_n += 1
+                    abandoned_n += 1
 
             other_part = next((p for p in match["participants"] if p["participant"]["playerCharacterId"] != char_id), None)
             if not other_part: continue
@@ -188,6 +168,7 @@ if __name__ == "__main__":
                 other_race = list(other_team["members"][0]["raceGames"])[0].lower()
                 this_matchup = race[0] + "v" + other_race[0]
 
+                games_n_by_matchup[this_matchup] = games_n_by_matchup.get(this_matchup, 0) + 1
                 if is_win:
                     wins[this_matchup] = wins.get(this_matchup, 0) + 1
                 else:
@@ -195,27 +176,106 @@ if __name__ == "__main__":
 
         cursor = matches["navigation"]["after"]
 
-    if smurfed_n > 2:
-        smurfed_n = termcolor.colored(smurfed_n, "red")
-
-    print(f"Smurfed:                {smurfed_n}/{total_games_checked}")
-    print(f"Got smurfed:            {got_smurfed_n}/{total_games_checked}")
-
-    opponent_matchup = matchup[::-1]
-    wins_n = wins.get(opponent_matchup, 0)
-    losses_n = losses.get(opponent_matchup, 0)
-
-    def display_matchup(displayed_matchup):
-        wins_n = wins.get(displayed_matchup, 0)
-        losses_n = losses.get(displayed_matchup, 0)
-        if wins_n + losses_n == 0:
-            print(f"{format_matchup(displayed_matchup)} missing")
-        else:
-            print(f"{format_matchup(displayed_matchup)} winrate:            {wins_n / (wins_n + losses_n) * 100:.2f}%")
-
-    display_matchup(opponent_matchup)
-
+    winrates = {}
     for this_matchup in wins.keys() | losses.keys():
+        wins_n = wins.get(this_matchup, 0)
+        losses_n = losses.get(this_matchup, 0)
+        winrates[this_matchup] = wins_n / (wins_n + losses_n)
+
+    return SmurfingStats(
+        matchup=matchup,
+        name=opponent.name,
+        games_n=opponent_games_n,
+        games_checked_n=total_games_checked,
+        this_race=RaceStats(
+            name=opponent_race,
+            peak_mmr=max_local_mmr,
+            peak_date=max_local_mmr_date,
+            peak_league=max_local_mmr_league,
+        ),
+        best_race=RaceStats(
+            name=max_mmr_race,
+            peak_mmr=max_mmr,
+            peak_date=max_mmr_date,
+            peak_league=max_mmr_league,
+        ),
+        experience=experience,
+        abandoned_n=abandoned_n,
+        got_abandoned_n=got_abandoned_n,
+        winrates=winrates,
+        games_n_by_matchup=games_n_by_matchup,
+    )
+
+def format_matchup(matchup_str: str) -> str:
+    return matchup_str[0].upper() + matchup_str[1].lower() + matchup_str[2].upper()
+
+if __name__ == "__main__":
+    sc2_accounts_path = os.path.expanduser(r"~\OneDrive\Документы\StarCraft II\Accounts")
+    search_pattern = os.path.join(sc2_accounts_path, "**", "*.SC2Replay")
+    replay_files = glob.glob(search_pattern, recursive=True)
+    replay_files.sort(key=os.path.getmtime)
+    
+    if not replay_files:
+        print("No replay files found")
+        exit(1)
+        
+    if len(sys.argv) > 1 and sys.argv[1] == "select":
+        last_replays = replay_files[-20:][::-1]
+        for i, path in enumerate(last_replays):
+            replay = sc2reader.load_replay(path, load_level=2)
+            name_1 = replay.players[0].name
+            if name_1 != PLAYER_NAME:
+                name_1 = termcolor.colored(name_1, "red")
+            name_2 = replay.players[1].name
+            if name_2 != PLAYER_NAME:
+                name_2 = termcolor.colored(name_2, "red")
+            print(f"{i:>2}. {replay.map_name} {name_1} vs {name_2}")
+
+        replay_n = int(input("Replay #"))
+        replay_path = last_replays[replay_n]
+    else:
+        replay_path = replay_files[-1]
+
+    stats = fetch_stats(replay_path)
+    
+    print(f"Matchup:                {format_matchup(stats.matchup)}")
+    print(f"Opponent:               {stats.name} ({stats.this_race.name})")
+
+    games_n = stats.games_n
+    if games_n < 250 or games_n > 10000:
+        games_n = termcolor.colored(games_n, "red")
+    print(f"Total Career 1v1 Games: {games_n}")
+
+    if stats.experience:
+        print(f"Experience:             {stats.experience}")
+
+    br = stats.best_race
+    print(f"Max MMR:                {br.peak_mmr} {br.peak_league} ({br.name}, {br.peak_date})")
+    race_align = (7 - len(stats.this_race.name)) * " "
+    r = stats.this_race
+    print(f"Max {r.name} MMR:{race_align}        {br.peak_mmr} {br.peak_league} ({br.peak_date})")
+
+    abandoned_n = stats.abandoned_n
+    if abandoned_n > 2:
+        abandoned_n = termcolor.colored(abandoned_n, "red")
+
+    print(f"Abandoned:              {abandoned_n}/{stats.games_checked_n}")
+    print(f"Got abandoned:          {stats.got_abandoned_n}/{stats.games_checked_n}")
+
+    def display_matchup(m):
+        print("{matchup} winrate:            {winrate:.2f}% ({games_n})".format(
+            matchup=format_matchup(m),
+            winrate=stats.winrates[m] * 100,
+            games_n=stats.games_n_by_matchup[m],
+        ))
+
+    opponent_matchup = stats.matchup[::-1]
+    if opponent_matchup in stats.winrates:
+        display_matchup(opponent_matchup)
+    else:
+        print(f"{format_matchup(m)} missing")
+
+    for this_matchup in stats.winrates:
         if this_matchup == opponent_matchup: continue
         display_matchup(this_matchup)
         
