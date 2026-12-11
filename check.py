@@ -3,7 +3,7 @@ import glob
 import sc2reader
 import time
 import requests
-import pprint
+from pprint import pp
 import math
 import sys
 import termcolor
@@ -85,7 +85,7 @@ def fetch_stats(replay_path: str) -> SmurfingStats:
     seasons_data = safe_get("/seasons")
     season_map = {}
     for season in seasons_data:
-        season_map[season["id"]] = season["start"][:10]
+        season_map[season["pulseSeasonId"]] = season["start"][:10]
 
     teams = safe_get("/character-teams", {"characterId": char_id, "queue": "LOTV_1V1"})
 
@@ -242,10 +242,10 @@ if __name__ == "__main__":
             name_2 = replay.players[1].name
             if name_2 != PLAYER_NAME:
                 name_2 = termcolor.colored(name_2, "red")
-            print(f"{i:>2}. {replay.map_name} {name_1} vs {name_2}")
+            print(f"{i+1:>2}. {replay.map_name} {name_1} vs {name_2}")
 
         replay_n = int(input("Replay #"))
-        replay_path = last_replays[replay_n]
+        replay_path = last_replays[replay_n - 1]
     else:
         replay_path = replay_files[-1]
 
