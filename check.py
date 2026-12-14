@@ -397,11 +397,11 @@ def main():
 
         if not r.rating:
             print(f"{r_name} rating:{align}         unrated")
-        elif (mmr_drop := r.rating.mmr - r.peak.mmr) <= -500:
-            mmr_drop = termcolor.colored(str(mmr_drop), "red")
-            print(f"{r_name} rating:{align}         {r.rating} ({mmr_drop})")
         else:
-            print(f"{r_name} rating:{align}         {r.rating}")
+            mmr_drop = r.rating.mmr - r.peak.mmr
+            if mmr_drop <= -500:
+                mmr_drop = termcolor.colored(str(mmr_drop), "red")
+            print(f"{r_name} rating:{align}         {r.rating} ({mmr_drop})")
 
         print(f"{r_name} peak:{align}           {r.peak}, {r.peak_date}")
 
