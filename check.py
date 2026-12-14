@@ -91,10 +91,12 @@ LEAGUE_MAP = {
     6: "Grandmaster"
 }
 
-def fetch_stats(replay_path: str) -> SmurfingStats:
+def fetch_stats(replay_path: str, reverse_player: bool) -> SmurfingStats:
     replay = sc2reader.load_replay(replay_path, load_level=4)
     player = next(p for p in replay.players if p.name == PLAYER_NAME)
     opponent = next(p for p in replay.players if p.name != PLAYER_NAME)
+    if reverse_player:
+        player, opponent = opponent, player
 
     matchup = player.pick_race[0].lower() + "v" + opponent.pick_race[0].lower()
     opponent_race = opponent.pick_race.lower()
@@ -307,7 +309,13 @@ def main():
         print("No replay files found")
         exit(1)
         
-    if len(sys.argv) > 1 and sys.argv[1] == "select":
+    reverse = False
+    if len(sys.argv) > 1:
+        arg = sys.argv[1]
+    else:
+        arg = None
+
+    if arg == "select":
         last_replays = replay_files[-20:][::-1]
         for i, path in enumerate(last_replays):
             replay = sc2reader.load_replay(path, load_level=4)
@@ -339,9 +347,11 @@ def main():
         replay_path = last_replays[replay_n - 1]
         print()
     else:
+        if arg == "yourself":
+            reverse = True
         replay_path = replay_files[-1]
 
-    stats = fetch_stats(replay_path)
+    stats = fetch_stats(replay_path, reverse)
     
     print(f"Matchup:                {format_matchup(stats.matchup)}")
     print(f"Opponent:               {stats.name} ({stats.this_race.name})")
