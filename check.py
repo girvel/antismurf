@@ -261,6 +261,13 @@ def fetch_stats(replay_path: str, reverse_player: bool) -> SmurfingStats:
         losses_n = losses.get(this_matchup, 0)
         winrates[this_matchup] = wins_n / (wins_n + losses_n)
 
+    if total_wins_n > 0:
+        avg_win_duration = total_wins_secs / total_wins_n,
+        avg_loss_duration = total_losses_secs / total_losses_n,
+    else:
+        avg_win_duration = 0
+        avg_loss_duration = 0
+
     return SmurfingStats(
         matchup=matchup,
         name=opponent.name,
@@ -286,8 +293,8 @@ def fetch_stats(replay_path: str, reverse_player: bool) -> SmurfingStats:
         got_abandoned_n=got_abandoned_n,
         winrates=winrates,
         games_n_by_matchup=games_n_by_matchup,
-        avg_win_duration=total_wins_secs / total_wins_n,
-        avg_loss_duration=total_losses_secs / total_losses_n,
+        avg_win_duration=avg_win_duration,
+        avg_loss_duration=avg_loss_duration,
         apm=int(opponent.avg_apm),
         duration=replay.real_length.seconds,
     )
