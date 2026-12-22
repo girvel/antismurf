@@ -262,8 +262,8 @@ def fetch_stats(replay_path: str, reverse_player: bool) -> SmurfingStats:
         winrates[this_matchup] = wins_n / (wins_n + losses_n)
 
     if total_wins_n > 0:
-        avg_win_duration = total_wins_secs / total_wins_n,
-        avg_loss_duration = total_losses_secs / total_losses_n,
+        avg_win_duration = total_wins_secs / total_wins_n
+        avg_loss_duration = total_losses_secs / total_losses_n
     else:
         avg_win_duration = 0
         avg_loss_duration = 0
