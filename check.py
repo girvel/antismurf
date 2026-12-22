@@ -1,3 +1,4 @@
+import re
 import os
 import glob
 import sc2reader
@@ -27,8 +28,6 @@ def safe_get(endpoint: str, params=None) -> dict:
         print(f"Error detail: {res.text}\n")
         exit(1)
     return res.json()
-
-PLAYER_NAME = "girvel"
 
 @dataclass
 class Rating:
@@ -91,10 +90,14 @@ LEAGUE_MAP = {
     6: "Grandmaster"
 }
 
-def fetch_stats(replay_path: str, reverse_player: bool) -> SmurfingStats:
+def fetch_stats(replay_path: str, toon_id: int, reverse_player: bool) -> SmurfingStats:
     replay = sc2reader.load_replay(replay_path, load_level=4)
-    player = next(p for p in replay.players if p.name == PLAYER_NAME)
-    opponent = next(p for p in replay.players if p.name != PLAYER_NAME)
+    player = next(p for p in replay.players if p.toon_id == toon_id)
+    if not player or player.is_observer:
+        print("Not your replay")
+        exit(1)
+
+    opponent = next(p for p in replay.players if p != player)
     if reverse_player:
         player, opponent = opponent, player
 
@@ -305,6 +308,9 @@ def format_matchup(matchup_str: str) -> str:
 def format_duration(total_secs: float) -> str:
     return f"{int(total_secs) // 60}m"
 
+def get_toon_id(path: str) -> int:
+    return int(re.search(r"Accounts\\\d+\\[^\\]+-(\d+)", path).group(1))
+
 def main():
     sc2reader.engine.register_plugin(APMTracker())
     sc2_accounts_path = os.path.expanduser(r"~\OneDrive\Документы\StarCraft II\Accounts")
@@ -326,10 +332,12 @@ def main():
         last_replays = replay_files[-20:][::-1]
         for i, path in enumerate(last_replays):
             replay = sc2reader.load_replay(path, load_level=4)
-            opponent = next(p.name for p in replay.players if PLAYER_NAME not in p.name)
+            toon_id = get_toon_id(path)
+            player = next(p for p in replay.players if p.toon_id == toon_id)
+            opponent = next(p for p in replay.players if p != player)
             if replay.winner:
-                winners = [p.name for p in replay.winner.players]
-                if PLAYER_NAME in winners:
+                winners = [p for p in replay.winner.players]
+                if player in winners:
                     status = termcolor.colored("win", "green")
                 elif opponent in winners:
                     status = termcolor.colored("loss", "red")
@@ -338,7 +346,7 @@ def main():
             elif replay.real_length.seconds < 60:
                 for event in replay.events:
                     if event.name == "PlayerLeaveEvent":
-                        if PLAYER_NAME in str(event.player):
+                        if player.name in str(event.player):
                             status = termcolor.colored("loss - abandoned", "red")
                         else:
                             status = termcolor.colored("win - abandoned", "green")
@@ -352,13 +360,15 @@ def main():
 
         replay_n = int(input("Replay #"))
         replay_path = last_replays[replay_n - 1]
+        toon_id = get_toon_id(replay_path)
         print()
     else:
         if arg == "yourself":
             reverse = True
         replay_path = replay_files[-1]
+        toon_id = get_toon_id(replay_path)
 
-    stats = fetch_stats(replay_path, reverse)
+    stats = fetch_stats(replay_path, toon_id, reverse)
     
     print(f"Matchup:                {format_matchup(stats.matchup)}")
     print(f"Opponent:               {stats.name} ({stats.this_race.name})")
